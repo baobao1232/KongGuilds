@@ -1,6 +1,6 @@
 package king.kongguilds.TaskManager;
 
-import eu.decentsoftware.holograms.api.holograms.Hologram;
+import org.bukkit.entity.TextDisplay;
 import king.kongguilds.Base.BaseHologramManager;
 import king.kongguilds.Manager.GuildManager;
 import king.kongguilds.Model.Guild;
@@ -19,7 +19,8 @@ public class TaskManager {
     public static void startBaseHologramUpdateTask(JavaPlugin plugin) {
         Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             //Bukkit.getLogger().info("[DEBUG] Base hologram task loop is running...");
-            for (Map.Entry<String, Hologram> entry : BaseHologramManager.getHolograms().entrySet()) {
+            BaseHologramManager.refreshDisplays();
+            for (Map.Entry<String, TextDisplay> entry : BaseHologramManager.getHolograms().entrySet()) {
                 String baseId = entry.getKey();
 
                 // ❗ Bỏ qua những hologram không phải của base chính
