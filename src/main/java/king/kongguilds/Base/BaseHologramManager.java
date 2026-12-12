@@ -1,266 +1,197 @@
 package king.kongguilds.Base;
 
-import eu.decentsoftware.holograms.api.DHAPI;
-import eu.decentsoftware.holograms.api.holograms.Hologram;
 import king.kongguilds.Config.GuildConfig;
+import king.kongguilds.Main;
 import king.kongguilds.Manager.GuildManager;
 import king.kongguilds.Model.Guild;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
+/** Native Bukkit holograms; all entity operations run on the server thread. */
 public class BaseHologramManager {
-    private static final Map<String, Hologram> holograms = new HashMap<>();
+    private static final String TAG = "kongguilds_hologram";
+    private static final Map<String, TextDisplay> holograms = new HashMap<>();
+    private static final Map<String, HologramSpec> specs = new HashMap<>();
 
-    public static Map<String, Hologram> getHolograms() {
-        return holograms;
+    private record HologramSpec(Location location, String text) {}
+
+    public static Map<String, TextDisplay> getHolograms() {
+        return new HashMap<>(holograms);
+    }
+
+    private static void putDisplay(String id, Location location, List<String> lines) {
+        if (location == null || location.getWorld() == null) return;
+        specs.put(id, new HologramSpec(location.clone(), String.join("\n", lines)));
+        refreshDisplay(id);
+    }
+
+    private static void refreshDisplay(String id) {
+        HologramSpec spec = specs.get(id);
+        if (spec == null) return;
+        Location loc = spec.location();
+        World world = loc.getWorld();
+        if (world == null || !world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            return;
+        }
+
+        TextDisplay display = holograms.get(id);
+        if (display != null && display.isValid()) {
+            if (!display.getWorld().equals(world) || display.getLocation().distanceSquared(loc) > 0.0001) {
+                display.remove();
+                holograms.remove(id);
+            } else {
+                if (!Objects.equals(display.getText(), spec.text())) display.setText(spec.text());
+                return;
+            }
+        }
+
+        display = world.spawn(loc, TextDisplay.class, entity -> {
+            entity.addScoreboardTag(TAG);
+            entity.setPersistent(false);
+            entity.setGravity(false);
+            entity.setInvulnerable(true);
+            entity.setBillboard(Display.Billboard.CENTER);
+            entity.setAlignment(TextDisplay.TextAlignment.CENTER);
+            entity.setShadowed(true);
+            entity.setSeeThrough(false);
+            entity.setDefaultBackground(false);
+            entity.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            entity.setLineWidth(500);
+            entity.setViewRange(1.0f);
+            entity.setText(spec.text());
+        });
+        holograms.put(id, display);
+    }
+
+    /** Recreate unloaded displays when their chunks become available again. */
+    public static void refreshDisplays() {
+        holograms.entrySet().removeIf(entry -> !entry.getValue().isValid());
+        for (String id : new ArrayList<>(specs.keySet())) refreshDisplay(id);
+    }
+
+    private static void removeDisplay(String id) {
+        specs.remove(id);
+        TextDisplay display = holograms.remove(id);
+        if (display != null) display.remove();
     }
 
     public static void createUnclaimedBaseHologram(String baseId, Location location) {
-        removeHologram(baseId); // Xoá nếu có sẵn
-
-        Hologram hologram = DHAPI.createHologram("base_" + baseId, location, List.of(
+        removeHologram(baseId);
+        putDisplay("base_" + baseId, location, List.of(
                 "§6§lBASE AREA",
                 "§eDùng lệnh §b/g base claim §eđể chiếm base này"
         ));
+    }
 
-        holograms.put("base_" + baseId, hologram);
+    private static List<String> claimedLines(String baseId, Guild guild) {
+        int level = guild.getLevel();
+        return List.of(
+                "§6§l=== BASE ===",
+                "§eGuild: §f" + guild.getName(),
+                "§eLevel: §6" + level,
+                "§eEXP: §b" + guild.getExp() + "§7 / §b" + GuildConfig.getExpForLevel(level + 1),
+                "§7ID: " + baseId
+        );
     }
 
     public static void createClaimedBaseHologram(String baseId, Location location, Guild guild) {
-        removeHologram(baseId);
-
-        int level = guild.getLevel();
-        int exp = guild.getExp();
-        int nextExp = GuildConfig.getExpForLevel(level + 1);
-
-        Hologram hologram = DHAPI.createHologram("base_" + baseId, location, List.of(
-                "§6§l=== BASE ===",
-                "§eGuild: §f" + guild.getName(),
-                "§eLevel: §6" + level,
-                "§eEXP: §b" + exp + "§7 / §b" + nextExp,
-                "§7ID: " + baseId
-        ));
-
-        holograms.put("base_" + baseId, hologram);
+        if (guild == null) return;
+        putDisplay("base_" + baseId, location, claimedLines(baseId, guild));
     }
 
     public static void removeHologram(String baseId) {
-        // Xoá hologram vùng base
-        String baseHologramName = "base_" + baseId;
-        Hologram baseHolo = DHAPI.getHologram(baseHologramName);
-        if (baseHolo != null) {
-            baseHolo.delete();
-        }
-
-        // Xoá hologram chest (nếu có)
-        String chestHologramName = "chest_" + baseId;
-        Hologram chestHolo = DHAPI.getHologram(chestHologramName);
-        if (chestHolo != null) {
-            chestHolo.delete();
-        }
-
-        // Xoá khỏi cache nếu bạn có map `holograms`
-        holograms.remove("base_" + baseId);
-        holograms.remove("chest_" + baseId);  // xoá chest_... nếu key tồn tại
+        removeDisplay("base_" + baseId);
+        removeDisplay("chest_" + baseId);
     }
-
 
     public static void removeAllOrphans(Set<String> existingBaseIds) {
-        Iterator<Map.Entry<String, Hologram>> it = holograms.entrySet().iterator();
-        while (it.hasNext()) {
-            var entry = it.next();
-            if (!existingBaseIds.contains(entry.getKey())) {
-                entry.getValue().delete();
-                it.remove();
-            }
+        for (String id : new ArrayList<>(specs.keySet())) {
+            String rawId = id.substring(id.indexOf('_') + 1);
+            if (!existingBaseIds.contains(id) && !existingBaseIds.contains(rawId)) removeDisplay(id);
         }
-    }
-
-    public static void clearAll() {
-        for (Hologram h : holograms.values()) {
-            h.delete();
-        }
-        holograms.clear();
     }
 
     public static void removeOrphanHolograms(Set<String> validBaseIds) {
-        int removed = 0;
-        Iterator<Map.Entry<String, Hologram>> iterator = holograms.entrySet().iterator();
+        removeAllOrphans(validBaseIds);
+    }
 
-        while (iterator.hasNext()) {
-            Map.Entry<String, Hologram> entry = iterator.next();
-            String id = entry.getKey();
-            Hologram hologram = entry.getValue();
-
-            if (!validBaseIds.contains(id)) {
-                hologram.delete();
-                iterator.remove();
-                removed++;
-                Bukkit.getLogger().info("[CLEANUP] Đã xoá hologram mồ côi: base_" + id);
-            }
-        }
-
-        Bukkit.getLogger().info("[CLEANUP] Tổng số hologram mồ côi đã bị xoá: " + removed);
+    public static void clearAll() {
+        for (TextDisplay display : holograms.values()) display.remove();
+        holograms.clear();
+        specs.clear();
     }
 
     public static void cleanupOrphanHolograms() {
-        // 1. Load tất cả base hợp lệ
-        Map<String, BaseData.BaseClaim> allBases = BaseData.loadBases();
-
-        // 2. Chuyển sang tập hợp ID hologram (format giả định là "base_" + baseId)
-        Set<String> validHoloIds = allBases.keySet().stream()
-                .map(id -> "base_" + id)
-                .collect(Collectors.toSet());
-
-        // 3. Duyệt map holograms hiện có, xóa những hologram không nằm trong validHoloIds
-        int removedCount = 0;
-        Iterator<Map.Entry<String, Hologram>> iterator = holograms.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<String, Hologram> entry = iterator.next();
-            String holoId = entry.getKey();
-            if (!validHoloIds.contains(holoId)) {
-                entry.getValue().delete();
-                iterator.remove();
-                removedCount++;
-                Bukkit.getLogger().info("[CLEANUP] Đã xoá hologram mồ côi: " + holoId);
+        removeAllOrphans(BaseData.loadBases().keySet());
+        // Only remove entities owned by this plugin, never unrelated displays.
+        for (World world : Bukkit.getWorlds()) {
+            for (TextDisplay display : world.getEntitiesByClass(TextDisplay.class)) {
+                if (display.getScoreboardTags().contains(TAG) && !holograms.containsValue(display)) {
+                    display.remove();
+                }
             }
         }
-
-        Bukkit.getLogger().info("[CLEANUP] Tổng số hologram mồ côi đã bị xoá: " + removedCount);
     }
 
     public static void updateBaseHologram(String baseId, Guild guild) {
-
+        if (!Bukkit.isPrimaryThread()) {
+            Main plugin = Main.getInstance();
+            if (plugin != null && plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> updateBaseHologram(baseId, guild));
+            }
+            return;
+        }
         BaseData.BaseClaim base = BaseData.getBaseClaim(baseId);
-        if (base == null || !base.isClaimed()) {
-            return; // bỏ qua base chưa claim
-        }
-
-        Hologram hologram = holograms.get("base_" + baseId);
-        if (hologram == null) {
-            Bukkit.getLogger().warning("[BaseHologram] Không tìm thấy hologram với baseId: " + baseId);
-            return;
-        }
-
-        if (guild == null) {
-            Bukkit.getLogger().warning("[BaseHologram] Guild null khi cập nhật base: " + baseId);
-            return;
-        }
-
-        int level = guild.getLevel();
-        int exp = guild.getExp();
-        int nextExp = GuildConfig.getExpForLevel(level + 1);
-
-        //Bukkit.getLogger().info("[BaseHologram] Cập nhật hologram cho baseId: " + baseId);
-        //Bukkit.getLogger().info("[BaseHologram] Guild: " + guild.getName() + ", Level: " + level + ", EXP: " + exp + "/" + nextExp);
-
-        DHAPI.setHologramLines(hologram, List.of(
-                "§6§l=== BASE ===",
-                "§eGuild: §f" + guild.getName(),
-                "§eLevel: §6" + level,
-                "§eEXP: §b" + exp + "§7 / §b" + nextExp,
-                "§7ID: " + baseId
-        ));
+        if (base == null || !base.isClaimed() || guild == null) return;
+        String id = "base_" + baseId;
+        HologramSpec current = specs.get(id);
+        Location location = current != null ? current.location() : base.getHologramLocation();
+        putDisplay(id, location, claimedLines(baseId, guild));
     }
-
 
     public static void loadAllBaseHolograms() {
         clearAll();
-        Map<String, BaseData.BaseClaim> bases = BaseData.loadBases();
+        for (Map.Entry<String, BaseData.BaseClaim> entry : BaseData.loadBases().entrySet()) {
+            String id = entry.getKey();
+            BaseData.BaseClaim base = entry.getValue();
+            Location location = base.getHologramLocation();
+            if (location == null || location.getWorld() == null) continue;
 
-        for (Map.Entry<String, BaseData.BaseClaim> entry : bases.entrySet()) {
-            String baseId = entry.getKey();
-            BaseData.BaseClaim baseClaim = entry.getValue();
-            Location location = baseClaim.getHologramLocation();
-
-
-            if (location == null) {
-                Bukkit.getLogger().warning("[BaseHologram] Không thể tạo hologram: base " + baseId + " không có location.");
-                continue;
-            }
-
-            if (baseClaim.isClaimed()) {
-                Guild guildClaim = GuildManager.getInstance().getGuildByName(baseClaim.getGuildName());
-                if (guildClaim == null) {
-                    Bukkit.getLogger().warning("[BaseHologram] Không tìm thấy guild: " + baseClaim.getGuildName());
-                    continue;
-                }
-
-                createClaimedBaseHologram(baseId, location, guildClaim); // dùng overload mới
+            if (base.isClaimed()) {
+                Guild guild = GuildManager.getInstance().getGuildByName(base.getGuildName());
+                if (guild != null) createClaimedBaseHologram(id, location, guild);
             } else {
-                createUnclaimedBaseHologram(baseId, location);
+                createUnclaimedBaseHologram(id, location);
             }
-
         }
-
-        Bukkit.getLogger().info("[BaseHologram] Đã load lại tất cả hologram base.");
+        Bukkit.getLogger().info("[BaseHologram] Đã load TextDisplay cho base.");
     }
 
     public static void createChestHologram(String baseId, String title) {
         BaseData.BaseClaim base = BaseData.getBaseClaim(baseId);
-        if (base == null || !base.isClaimed()) {
-            Bukkit.getLogger().warning("[ChestHologram] Không thể tạo hologram vì base không tồn tại hoặc chưa được claim: " + baseId);
+        if (base == null || !base.isClaimed()) return;
+        Location chest = GuildManager.getFirstChestInBase(base);
+        if (chest == null) {
+            removeDisplay("chest_" + baseId);
             return;
         }
-
-        Location chestLoc = GuildManager.getFirstChestInBase(base);
-        //Bukkit.getLogger().info("[DEBUG] Base World: " + (world != null ? world.getName() : "null"));
-        Bukkit.getLogger().info("[DEBUG] Pos1: " + base.pos1);
-        Bukkit.getLogger().info("[DEBUG] Pos2: " + base.pos2);
-        if (chestLoc == null) {
-            Bukkit.getLogger().warning("[ChestHologram] Không tìm thấy chest trong base " + baseId);
-            return;
-        }
-
-        String holoId = "chest_" + baseId;
-        Hologram old = DHAPI.getHologram(holoId);
-        if (old != null) {
-            old.delete();
-        }
-
-        Location hologramLoc = chestLoc.clone().add(0.5, 2.5, 0.5); // Hiển thị phía trên chest
-
-        Hologram holo = DHAPI.createHologram(holoId, hologramLoc, List.of(
+        putDisplay("chest_" + baseId, chest.clone().add(0.5, 2.5, 0.5), List.of(
                 "§a§l" + title,
                 "§7Click để mở",
                 "§a/g donate §7 để donate cho Guild"
         ));
-
-        holograms.put(holoId, holo);
     }
 
     public static void loadAllChestHolograms() {
-        Map<String, BaseData.BaseClaim> bases = BaseData.loadBases();
-
-        for (Map.Entry<String, BaseData.BaseClaim> entry : bases.entrySet()) {
-            String baseId = entry.getKey();
-            BaseData.BaseClaim base = entry.getValue();
-
-            if (!base.isClaimed()) continue;
-            Location center = base.getLocation();
-            if (center != null) {
-                Bukkit.getLogger().info("[DEBUG] Base Center: " + center);
-                Bukkit.getLogger().info("[DEBUG] Highest Y at center: " + center.getWorld().getHighestBlockYAt(center));
-            }
-
-            Location chestLoc = GuildManager.getFirstChestInBase(base);
-            Bukkit.getLogger().info("[DEBUG] Pos1: " + base.pos1);
-            Bukkit.getLogger().info("[DEBUG] Pos2: " + base.pos2);
-
-            if (chestLoc != null) {
-                createChestHologram(baseId, "Kho Guild");
-            } else {
-                Bukkit.getLogger().warning("[BaseHologram] Không tìm thấy chest trong base " + baseId);
-            }
+        for (Map.Entry<String, BaseData.BaseClaim> entry : BaseData.loadBases().entrySet()) {
+            if (entry.getValue().isClaimed()) createChestHologram(entry.getKey(), "Kho Guild");
         }
-
-        Bukkit.getLogger().info("[BaseHologram] Đã load hologram trên chest cho các base.");
+        Bukkit.getLogger().info("[BaseHologram] Đã load TextDisplay cho kho Guild.");
     }
-
-
 }
