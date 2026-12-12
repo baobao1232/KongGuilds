@@ -27,9 +27,11 @@ king\kongguilds\Manager\ItemValueCalculator.class
 king\kongguilds\Base\BaseData$BaseClaim.class
 king\kongguilds\Manager\ItemStackSerializer.class
 king\kongguilds\Cache\GuildDataCache.class
+king\kongguilds\Manager\GuildManager$CreateResult.class
 king\kongguilds\Base\BaseHologramManager.class
 king\kongguilds\Model\Guild.class
 king\kongguilds\Gui\GUIHolder.class
+king\kongguilds\Command\GuildCommands$1.class
 king\kongguilds\Command\GuildCommands.class
 king\kongguilds\Base\BaseData$LocationAdapter.class
 king\kongguilds\Manager\GuildManager$3.class
