@@ -59,6 +59,7 @@ public class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        BaseHologramManager.clearAll();
         if (guildManager != null) {
             for (Guild guild : guildManager.getAllGuilds()) {
                 guildManager.saveGuildSync(guild.getName());
