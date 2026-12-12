@@ -16,7 +16,6 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.world.block.BlockTypes;
-import eu.decentsoftware.holograms.api.holograms.Hologram;
 import king.kongguilds.Base.BaseData;
 import king.kongguilds.Base.BaseHologramManager;
 import king.kongguilds.Model.Guild;
@@ -45,7 +44,7 @@ public class GuildManager {
     private final Map<String, UUID> guildStorageLock = new HashMap<>();
     private final MessageManager messageManager;
     private final Set<UUID> guildChatMode = new HashSet<>();
-    private static final Map<String, Hologram> hologramMap = new HashMap<>();
+
     private final Map<String, Map<String, List<UUID>>> itemRequests = new HashMap<>();
     public static final int[] DONATE_SLOTS = {
             0,1,2,3,4,5,6,
@@ -182,7 +181,7 @@ public class GuildManager {
 
             // Xóa hologram
             BaseHologramManager.removeHologram(baseId);
-            BaseHologramManager.removeHologram("chest_" + baseId); // Nếu có hologram trên chest
+
 
             // Xóa vùng bảo vệ nếu có (WorldGuard)
             World baseWorld = BaseData.getWorldByBaseID(baseId);
