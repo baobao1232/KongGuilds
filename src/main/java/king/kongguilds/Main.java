@@ -70,8 +70,8 @@ public class Main extends JavaPlugin {
     }
 
     private void createPluginFolder() {
-        BaseData.setBaseFile(this.getDataFolder());
         getDataFolder().mkdirs();
+        BaseData.setBaseFile(this.getDataFolder());
         saveDefaultConfig();
     }
 
@@ -82,7 +82,11 @@ public class Main extends JavaPlugin {
     private boolean loadMessages() {
         messageManager = new MessageManager();
         try {
-            messageManager.load(new File(getDataFolder(), "messages.yml"));
+            File messagesFile = new File(getDataFolder(), "messages.yml");
+            if (!messagesFile.exists() || messagesFile.length() == 0) {
+                saveResource("messages.yml", messagesFile.exists());
+            }
+            messageManager.load(messagesFile);
             return true;
         } catch (IOException e) {
             getLogger().severe("Không thể load messages.yml! Plugin sẽ bị vô hiệu.");
